@@ -268,6 +268,7 @@ def run_dataset(
         "dataset": ds.name,
         "n_docs": len(ds.doc_ids),
         "n_queries": len(qids),
+        "query_ids": qids,
         "summary": summary,
         "significance": pairs,
         "geometry": geom,
