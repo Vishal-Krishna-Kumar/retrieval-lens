@@ -77,3 +77,14 @@ def test_api(tmp_path, monkeypatch, tiny, hash_encoder):
     assert (
         client.post("/api/evaluate", json={"dataset": "tiny", "run": {"zz": []}}).status_code == 400
     )
+
+
+def test_save_replaces_nan(tmp_path):
+    experiment.save(
+        {"a": float("nan"), "b": [1.0, float("inf")], "c": {"d": 2.0}}, tmp_path / "x.json"
+    )
+    assert json.loads((tmp_path / "x.json").read_text()) == {
+        "a": None,
+        "b": [1.0, None],
+        "c": {"d": 2.0},
+    }

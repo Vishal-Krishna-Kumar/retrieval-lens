@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
-import shutil
 from pathlib import Path
+
+from .experiment import finite, save
 
 ORDER = ["scifact", "nfcorpus", "arguana", "fiqa"]
 
@@ -62,7 +63,7 @@ def write_report(results_dir: str | Path, docs_dir: str | Path) -> str:
     data_dir.mkdir(parents=True, exist_ok=True)
     index = []
     for name, r in results.items():
-        shutil.copyfile(Path(results_dir) / f"{name}.json", data_dir / f"{name}.json")
+        save(r, data_dir / f"{name}.json")
         index.append(
             {
                 "dataset": name,
@@ -71,7 +72,9 @@ def write_report(results_dir: str | Path, docs_dir: str | Path) -> str:
                 "summary": r["summary"],
             }
         )
-    (data_dir / "index.json").write_text(json.dumps(index, separators=(",", ":")), "utf-8")
+    (data_dir / "index.json").write_text(
+        json.dumps(finite(index), separators=(",", ":"), allow_nan=False), "utf-8"
+    )
     md = markdown_tables(results)
     (Path(results_dir) / "RESULTS.md").write_text(md, encoding="utf-8")
     return md

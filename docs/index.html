@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retrieval Lens</title>
+<meta name="description" content="Why does retrieval work or fail? BM25, dense embeddings, hybrid fusion, cross-encoder reranking and contrastive fine-tuning on four BEIR datasets, with confidence intervals, significance tests and per-query failure analysis.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <h1>Retrieval Lens</h1>
+      <p class="sub">Why retrieval works, and why it fails: lexical, dense, hybrid, reranked and fine-tuned retrievers on four BEIR datasets. Every number on this page was measured by the code in this repository.</p>
+    </div>
+    <div class="controls">
+      <label>Dataset <select id="dataset"></select></label>
+      <button id="theme" type="button" aria-label="Toggle dark mode">◐</button>
+    </div>
+  </div>
+  <nav class="wrap tabs" id="tabs">
+    <a href="#overview" class="active">Overview</a>
+    <a href="#tradeoff">Quality vs cost</a>
+    <a href="#significance">Significance</a>
+    <a href="#mismatch">Vocabulary mismatch</a>
+    <a href="#explorer">Query explorer</a>
+    <a href="#map">Embedding map</a>
+    <a href="#geometry">Geometry</a>
+    <a href="#finetune">Fine-tuning</a>
+    <a href="#math">The maths</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <section id="overview" class="panel">
+    <h2>Leaderboard</h2>
+    <div class="kpis" id="kpis"></div>
+    <p class="note">nDCG@10 with 95% percentile-bootstrap intervals (10,000 resamples of the queries). Colour marks the family of the method.</p>
+    <div id="leader" class="chart tall"></div>
+    <details><summary>Table view</summary><div id="leader-table" class="table-wrap"></div></details>
+  </section>
+
+  <section id="tradeoff" class="panel" hidden>
+    <h2>Quality vs latency</h2>
+    <p class="note">Median single-query latency on the CPU of a GitHub-hosted runner (one query at a time, after a warm-up call), against nDCG@10. The line joins the Pareto-optimal methods: nothing else is both faster and better.</p>
+    <div id="pareto" class="chart"></div>
+    <div id="index-cost" class="chart short"></div>
+  </section>
+
+  <section id="significance" class="panel" hidden>
+    <h2>Which differences are real?</h2>
+    <p class="note">Cell = mean nDCG@10 of the row method minus the column method over the same queries. Paired randomisation test (10,000 sign flips) with Holm–Bonferroni correction over all pairs; ● marks p<sub>Holm</sub> &lt; 0.05.</p>
+    <div id="sig" class="chart tall"></div>
+  </section>
+
+  <section id="mismatch" class="panel" hidden>
+    <h2>Vocabulary mismatch</h2>
+    <p class="note" id="mismatch-note"></p>
+    <div id="overlap" class="chart"></div>
+    <div id="cats" class="chart short"></div>
+  </section>
+
+  <section id="explorer" class="panel" hidden>
+    <h2>Query explorer</h2>
+    <div class="row">
+      <label>Compare BM25 with <select id="cmp"></select></label>
+      <input id="qsearch" type="search" placeholder="Filter queries by text…">
+    </div>
+    <p class="note">Each dot is one test query (jittered slightly so ties are visible). Above the diagonal the chosen method beats BM25. Click a dot to see both rankings with the judged-relevant documents marked.</p>
+    <div id="qscatter" class="chart"></div>
+    <div id="qdetail" class="detail"></div>
+  </section>
+
+  <section id="map" class="panel" hidden>
+    <h2>Embedding map (UMAP)</h2>
+    <div class="row"><label>Model <select id="mapmodel"></select></label></div>
+    <p class="note">Documents (grey) and test queries (blue) projected to 2-D with UMAP (cosine, 15 neighbours). Click a query to draw lines to its relevant documents and see whether its top-10 lands near them. Distances in a UMAP plot are only locally meaningful.</p>
+    <div id="umap" class="chart tall"></div>
+    <div id="mapdetail" class="detail"></div>
+  </section>
+
+  <section id="geometry" class="panel" hidden>
+    <h2>Embedding-space geometry</h2>
+    <p class="note">Anisotropy = mean cosine between random document pairs (0 would be isotropic). Effective rank = exp(entropy of the normalised singular values). Both computed on every document of the corpus.</p>
+    <div id="geo-table" class="table-wrap"></div>
+    <div class="grid2">
+      <div id="cosine" class="chart"></div>
+      <div id="variance" class="chart"></div>
+    </div>
+  </section>
+
+  <section id="finetune" class="panel" hidden>
+    <h2>Contrastive fine-tuning</h2>
+    <p class="note" id="ft-note"></p>
+    <div class="grid2">
+      <div id="ftloss" class="chart"></div>
+      <div id="ftgain" class="chart"></div>
+    </div>
+  </section>
+
+  <section id="math" class="panel" hidden>
+    <h2>The maths behind the charts</h2>
+    <div class="grid2">
+      <div>
+        <h3>BM25 term weight</h3>
+        <div class="tex" data-tex="w(t,d)=\mathrm{idf}(t)\,\frac{f_{t,d}\,(k_1+1)}{f_{t,d}+k_1\left(1-b+b\,\frac{|d|}{\mathrm{avgdl}}\right)}"></div>
+        <p>The weight saturates in term frequency (controlled by <i>k</i><sub>1</sub>) and is normalised by document length (controlled by <i>b</i>). Move the sliders:</p>
+        <div class="row">
+          <label>k<sub>1</sub> <input id="k1" type="range" min="0" max="3" step="0.1" value="0.9"> <output id="k1v">0.9</output></label>
+          <label>b <input id="bb" type="range" min="0" max="1" step="0.05" value="0.4"> <output id="bv">0.4</output></label>
+        </div>
+        <div id="bm25curve" class="chart short"></div>
+      </div>
+      <div>
+        <h3>Metrics and tests</h3>
+        <div class="tex" data-tex="\mathrm{nDCG@10}=\frac{1}{\mathrm{IDCG}}\sum_{i=1}^{10}\frac{rel_i}{\log_2(i+1)}"></div>
+        <div class="tex" data-tex="\mathrm{RRF}(d)=\sum_{r\in\{\text{BM25},\text{dense}\}}\frac{1}{60+\mathrm{rank}_r(d)}"></div>
+        <div class="tex" data-tex="\mathcal{L}_{\text{InfoNCE}}=-\frac1B\sum_i\log\frac{e^{q_i^\top p_i/\tau}}{\sum_j e^{q_i^\top p_j/\tau}+\sum_j e^{q_i^\top n_j/\tau}}"></div>
+        <div class="tex" data-tex="p=\Pr\!\Big(\big|\tfrac1n\textstyle\sum_i s_i\delta_i\big|\ge\big|\bar\delta\big|\Big),\quad s_i\in\{\pm1\}"></div>
+        <div class="tex" data-tex="\mathrm{erank}(E)=\exp\Big(-\sum_k p_k\ln p_k\Big),\quad p_k=\sigma_k/\textstyle\sum_j\sigma_j"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>Data: BEIR test splits of SciFact, NFCorpus, ArguAna and FiQA-2018 (Thakur et al., 2021), via the MTEB mirrors on the Hugging Face Hub; document snippets are shown for research purposes under each dataset's licence. Models: all-MiniLM-L6-v2, BAAI bge-small-en-v1.5, IBM granite-embedding-small-english-r2, ms-marco-MiniLM-L6-v2 cross-encoder. Source and method: <a href="https://github.com/Vishal-Krishna-Kumar/retrieval-lens">github.com/Vishal-Krishna-Kumar/retrieval-lens</a>.</p>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

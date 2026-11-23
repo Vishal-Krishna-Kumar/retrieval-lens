@@ -279,7 +279,19 @@ def run_dataset(
     }
 
 
+def finite(obj: object) -> object:
+    """Replace NaN/inf with None recursively: browsers reject NaN in JSON."""
+    if isinstance(obj, float):
+        return obj if np.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: finite(v) for k, v in obj.items()}
+    if isinstance(obj, list | tuple):
+        return [finite(v) for v in obj]
+    return obj
+
+
 def save(result: dict, path: str | Path) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(result, separators=(",", ":")), encoding="utf-8")
+    text = json.dumps(finite(result), separators=(",", ":"), allow_nan=False)
+    path.write_text(text, encoding="utf-8")
