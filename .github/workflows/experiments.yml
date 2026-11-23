@@ -1,0 +1,85 @@
+# Runs the full study on GitHub-hosted runners (4 vCPU, 16 GB RAM, no GPU) and uploads the
+# result JSON files as artifacts. Every number in the README comes from a run of this workflow.
+name: Experiments
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [experiments]
+
+permissions:
+  contents: read
+
+env:
+  HF_HOME: ~/.cache/huggingface
+  TOKENIZERS_PARALLELISM: "false"
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[models]"
+      - run: retrieval-lens download scifact
+      - run: python scripts/smoke_pipeline.py
+
+  finetune:
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dataset: scifact
+            args: "--epochs 2"
+          - dataset: fiqa
+            args: "--epochs 1 --max-pairs 4000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[models]"
+      - run: retrieval-lens download ${{ matrix.dataset }}
+      - run: retrieval-lens finetune ${{ matrix.dataset }} ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: model-${{ matrix.dataset }}
+          path: models/
+          retention-days: 7
+
+  evaluate:
+    needs: finetune
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        dataset: [scifact, nfcorpus, arguana, fiqa]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[models]"
+      - run: retrieval-lens download ${{ matrix.dataset }}
+      - uses: actions/download-artifact@v4
+        if: matrix.dataset == 'scifact' || matrix.dataset == 'fiqa'
+        with:
+          name: model-${{ matrix.dataset }}
+          path: models/
+      - run: lscpu | head -20 && free -g
+      - run: retrieval-lens run ${{ matrix.dataset }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.dataset }}
+          path: results/${{ matrix.dataset }}.json
+          retention-days: 30
