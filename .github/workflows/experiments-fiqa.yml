@@ -1,0 +1,91 @@
+# FiQA-2018 has 57,638 documents: encoding it with every model and reranking in one job exceeds
+# the 6-hour limit of a GitHub-hosted runner. So each model encodes the corpus in its own job,
+# uploads the embedding cache (with the measured encoding time), and a final job evaluates.
+name: Experiments (FiQA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [experiments-fiqa]
+
+permissions:
+  contents: read
+
+env:
+  TOKENIZERS_PARALLELISM: "false"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  finetune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[models]"
+      - run: retrieval-lens download fiqa
+      - run: retrieval-lens finetune fiqa --epochs 1 --max-pairs 4000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: model-fiqa
+          path: models/
+          retention-days: 7
+
+  embed:
+    needs: finetune
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [minilm, bge-small, granite-r2, minilm-ft]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[models]"
+      - run: retrieval-lens download fiqa
+      - uses: actions/download-artifact@v4
+        with:
+          name: model-fiqa
+          path: models/
+      - run: retrieval-lens embed fiqa --models ${{ matrix.model }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emb-${{ matrix.model }}
+          path: .cache/embeddings/
+          retention-days: 7
+
+  evaluate:
+    needs: embed
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[models]"
+      - run: retrieval-lens download fiqa
+      - uses: actions/download-artifact@v4
+        with:
+          name: model-fiqa
+          path: models/
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: emb-*
+          path: .cache/embeddings/
+          merge-multiple: true
+      - run: ls -la .cache/embeddings && lscpu | head -20 && free -g
+      - run: retrieval-lens run fiqa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results-fiqa
+          path: results/fiqa.json
+          retention-days: 30

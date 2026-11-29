@@ -49,26 +49,43 @@ def _environment() -> dict[str, object]:  # pragma: no cover
     }
 
 
-def _cmd_run(args: argparse.Namespace) -> None:  # pragma: no cover - heavy
+def _encoders(name: str, args: argparse.Namespace, models: list[str]) -> tuple[list, list, Path]:
+    """Pre-trained encoders for ``models`` plus the fine-tuned MiniLM if one exists."""
     from dataclasses import replace
 
-    from .encoders import MODELS, CrossEncoderReranker, STEncoder
-    from .experiment import run_dataset, save
+    from .encoders import MODELS, STEncoder
 
     cache = Path(args.cache_dir)
+    encs = [STEncoder(MODELS[m], cache_dir=cache) for m in models if m in MODELS]
+    ft = []
+    ft_path = Path(args.models_dir) / f"minilm-ft-{name}"
+    if ft_path.exists() and ("minilm-ft" in models or args.cmd == "run"):
+        ft.append(
+            STEncoder(
+                replace(MODELS["minilm"], key="minilm-ft"),
+                cache_dir=cache,
+                model_path=str(ft_path),
+            )
+        )
+    return encs, ft, ft_path
+
+
+def _cmd_embed(args: argparse.Namespace) -> None:  # pragma: no cover - heavy
+    """Encode a corpus into the embedding cache, so big corpora can be split across jobs."""
+    ds = load_dataset(Path(args.data_dir) / args.dataset, split="test")
+    encs, ft, _ = _encoders(args.dataset, args, args.models)
+    for enc in encs + ft:
+        enc.encode_docs(ds.full_texts())
+        print(f"[{args.dataset}] cached {enc.name} ({enc.last_doc_seconds:.1f}s)", flush=True)
+
+
+def _cmd_run(args: argparse.Namespace) -> None:  # pragma: no cover - heavy
+    from .encoders import CrossEncoderReranker
+    from .experiment import run_dataset, save
+
     for name in args.datasets:
         ds = load_dataset(Path(args.data_dir) / name, split="test")
-        encs = [STEncoder(MODELS[m], cache_dir=cache) for m in args.models]
-        ft = []
-        ft_path = Path(args.models_dir) / f"minilm-ft-{name}"
-        if ft_path.exists():
-            ft.append(
-                STEncoder(
-                    replace(MODELS["minilm"], key="minilm-ft"),
-                    cache_dir=cache,
-                    model_path=str(ft_path),
-                )
-            )
+        encs, ft, ft_path = _encoders(name, args, args.models)
         rr = CrossEncoderReranker() if args.rerank_depth > 0 else None
         res = run_dataset(
             ds,
@@ -120,6 +137,11 @@ def main(argv: list[str] | None = None) -> None:
     f.add_argument("--max-pairs", type=int, default=None)
     f.add_argument("--no-hard-negatives", action="store_true")
     f.set_defaults(func=_cmd_finetune)
+
+    e = sub.add_parser("embed", help="encode one corpus into the embedding cache")
+    e.add_argument("dataset")
+    e.add_argument("--models", nargs="*", default=["minilm", "bge-small", "granite-r2"])
+    e.set_defaults(func=_cmd_embed)
 
     r = sub.add_parser("run", help="evaluate every method on the test split")
     r.add_argument("datasets", nargs="*", default=list(DATASETS))

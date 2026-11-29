@@ -1,3 +1,4 @@
+# Runs the study for the three smaller datasets (FiQA has its own workflow, experiments-fiqa.yml)
 # Runs the full study on GitHub-hosted runners (4 vCPU, 16 GB RAM, no GPU) and uploads the
 # result JSON files as artifacts. Every number in the README comes from a run of this workflow.
 name: Experiments
@@ -13,6 +14,7 @@ permissions:
 env:
   HF_HOME: ~/.cache/huggingface
   TOKENIZERS_PARALLELISM: "false"
+  PYTHONUNBUFFERED: "1"
 
 jobs:
   smoke:
@@ -38,8 +40,6 @@ jobs:
         include:
           - dataset: scifact
             args: "--epochs 2"
-          - dataset: fiqa
-            args: "--epochs 1 --max-pairs 4000"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -62,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dataset: [scifact, nfcorpus, arguana, fiqa]
+        dataset: [scifact, nfcorpus, arguana]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -72,7 +72,7 @@ jobs:
       - run: pip install -e ".[models]"
       - run: retrieval-lens download ${{ matrix.dataset }}
       - uses: actions/download-artifact@v4
-        if: matrix.dataset == 'scifact' || matrix.dataset == 'fiqa'
+        if: matrix.dataset == 'scifact'
         with:
           name: model-${{ matrix.dataset }}
           path: models/
