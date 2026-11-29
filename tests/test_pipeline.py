@@ -88,3 +88,14 @@ def test_save_replaces_nan(tmp_path):
         "b": [1.0, None],
         "c": {"d": 2.0},
     }
+
+
+def test_slim_keeps_numbers():
+    r = {
+        "summary": [1],
+        "queries": {"q": {"text": "x" * 900, "m": {"a": [1]}}},
+        "docs": {"d": {"t": "t" * 300, "x": "y" * 900}},
+    }
+    s = report.slim(r)
+    assert s["summary"] == [1] and s["queries"]["q"]["m"] == {"a": [1]}
+    assert len(s["queries"]["q"]["text"]) == 400 and len(s["docs"]["d"]["x"]) == 240

@@ -122,7 +122,7 @@
       };
     });
     plot("leader", traces, {
-      xaxis: { title: "nDCG@10 (95% CI)", rangemode: "tozero" },
+      xaxis: { title: "nDCG@10 (95% CI)" },
       yaxis: { categoryorder: "array", categoryarray: r.map((x) => pretty(x.method)) },
       margin: { l: 230, r: 20, t: 20, b: 70 },
     });

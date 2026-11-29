@@ -19,13 +19,13 @@ DOCS = ROOT / "docs"
 OUT = DOCS / "img"
 SHOTS = {
     "overview": ("scifact", 1400, 1180),
-    "tradeoff": ("fiqa", 1400, 1180),
-    "mismatch": ("nfcorpus", 1400, 1100),
+    "tradeoff": ("scifact", 1400, 1180),
+    "mismatch": ("arguana", 1400, 1100),
     "explorer": ("scifact", 1400, 1300),
     "map": ("scifact", 1400, 1100),
     "finetune": ("scifact", 1400, 820),
     "significance": ("arguana", 1400, 1000),
-    "geometry": ("fiqa", 1400, 1000),
+    "geometry": ("scifact", 1400, 1000),
 }
 
 
@@ -52,7 +52,7 @@ def main(chrome: str | None = None) -> None:
             ],
             check=True,
             capture_output=True,
-            timeout=120,
+            timeout=300,
         )
         print("wrote", out)
     server.shutdown()

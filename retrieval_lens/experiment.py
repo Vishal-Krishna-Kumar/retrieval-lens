@@ -107,6 +107,7 @@ def run_dataset(
     # --- dense + hybrid -----------------------------------------------------------------------
     geom: dict[str, dict] = {}
     projections: dict[str, dict] = {}
+    umap_inputs: dict[str, tuple[np.ndarray, np.ndarray]] = {}
     rng = np.random.default_rng(seed)
     relevant_docs = {d for rels in ds.qrels.values() for d, r in rels.items() if r > 0}
     doc_pos = {d: i for i, d in enumerate(ds.doc_ids)}
@@ -149,12 +150,7 @@ def run_dataset(
             "cosine_hist": geometry.cosine_histogram(emb, seed=seed),
         }
         if umap_docs:
-            d2, q2 = _umap(emb[umap_idx], q_emb, seed=42)
-            projections[name] = {
-                "doc_ids": [ds.doc_ids[i] for i in umap_idx],
-                "docs": d2.round(3).tolist(),
-                "queries": q2.round(3).tolist(),
-            }
+            umap_inputs[name] = (emb[umap_idx], q_emb)
         hy = fuse([raw["bm25"], res])
         hname = f"hybrid:{name}"
         raw[hname] = hy
@@ -187,6 +183,19 @@ def run_dataset(
                 latency_ms=lat,
             )
             log(f"[{ds.name}] {name} done ({secs:.1f}s)")
+
+    # --- UMAP projections ------------------------------------------------------------------------
+    # Run only after every timing above: UMAP starts numba worker threads that stay alive and
+    # compete with PyTorch for the CPU, which would inflate any latency measured afterwards.
+    for name, (doc_emb, q_emb) in umap_inputs.items():
+        d2, q2 = _umap(doc_emb, q_emb, seed=42)
+        projections[name] = {
+            "doc_ids": [ds.doc_ids[i] for i in umap_idx],
+            "docs": d2.round(3).tolist(),
+            "queries": q2.round(3).tolist(),
+        }
+    if umap_inputs:
+        log(f"[{ds.name}] umap done")
 
     # --- scoring, intervals, significance ------------------------------------------------------
     pq = {m: metrics.per_query(metrics.clean_run(r.run), ds.qrels) for m, r in methods.items()}

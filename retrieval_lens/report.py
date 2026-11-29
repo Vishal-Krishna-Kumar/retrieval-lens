@@ -57,13 +57,26 @@ def markdown_tables(results: dict[str, dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def slim(result: dict, text_chars: int = 400, snippet_chars: int = 240) -> dict:
+    """Shorter texts for the web page (numbers are untouched); keeps big datasets fast to load."""
+    out = dict(result)
+    out["queries"] = {
+        q: {**v, "text": v["text"][:text_chars]} for q, v in result.get("queries", {}).items()
+    }
+    out["docs"] = {
+        d: {"t": v["t"][:120], "x": v["x"][:snippet_chars]}
+        for d, v in result.get("docs", {}).items()
+    }
+    return out
+
+
 def write_report(results_dir: str | Path, docs_dir: str | Path) -> str:
     results = load_results(results_dir)
     data_dir = Path(docs_dir) / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     index = []
     for name, r in results.items():
-        save(r, data_dir / f"{name}.json")
+        save(slim(r), data_dir / f"{name}.json")
         index.append(
             {
                 "dataset": name,
