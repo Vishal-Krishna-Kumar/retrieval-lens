@@ -136,12 +136,16 @@
   function renderTradeoff() {
     const pts = rows().filter((x) => x.latency_ms && x.latency_ms.p50);
     const families = [...new Set(pts.map((x) => x.family))];
+    // Alternate label positions along the latency axis so neighbouring labels do not collide.
+    const labelPos = {};
+    [...pts].sort((a, b) => a.latency_ms.p50 - b.latency_ms.p50)
+      .forEach((p, i) => { labelPos[p.method] = ["top center", "bottom center", "middle right", "middle left"][i % 4]; });
     const traces = families.map((f) => {
       const sub = pts.filter((x) => x.family === f);
       return {
         type: "scatter", mode: "markers+text", name: FAMILY_LABEL[f] || f,
         x: sub.map((x) => x.latency_ms.p50), y: sub.map((x) => x["ndcg@10"].mean),
-        text: sub.map((x) => pretty(x.method)), textposition: "top center", textfont: { color: css("--text-2"), size: 11 },
+        text: sub.map((x) => pretty(x.method)), textposition: sub.map((x) => labelPos[x.method]), textfont: { color: css("--text-2"), size: 11 },
         marker: { color: familyColor(f), size: 12, line: { color: css("--surface"), width: 2 } },
         customdata: sub.map((x) => [x.latency_ms.p95, x["recall@100"].mean]),
         hovertemplate: "<b>%{text}</b><br>p50 %{x:.1f} ms · p95 %{customdata[0]:.1f} ms<br>nDCG@10 %{y:.3f}<br>Recall@100 %{customdata[1]:.3f}<extra></extra>",
