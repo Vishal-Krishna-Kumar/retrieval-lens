@@ -2,10 +2,11 @@
 __pycache__/
 *.egg-info/
 .cache/
-data/
-models/
+/data/
+/models/
 results/*.json
 !results/RESULTS.md
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
+.claude/
